@@ -56,15 +56,20 @@
 
 /* Steering: how the target is moved toward the curve. Classic steps it on
  * the duty error. Track sets it from the ICC's own channel-0 temperature:
- * the ICC integrates (its temp - target) at ~0.21 % of fan per s per C
+ * the ICC integrates (its temp - target) at ~0.18-0.21 % of fan per s per C
  * (measured), so target = temp - gain * (desired - duty) moves the fan
- * toward the curve at 0.21 * gain * error per second, a first-order follow
- * of ~20 s at 0.24 C per %, whatever the load does. */
+ * toward the curve at that rate * gain * error per second, a first-order
+ * follow of ~30 s at 0.18 C per %, whatever the load does. The ICC also
+ * answers a move of its target at once, ~2.5 % of fan per C, but a move of
+ * its own reading hardly at all: so the temperature term is averaged (its
+ * reading scatters ~4.5 C under bursty load), and the gain keeps the fast
+ * loop through that answer (gain * 2.5) under 1/2. */
 #define FC_STEER_CLASSIC 0
 #define FC_STEER_TRACK 1
-#define FC_TRACK_GAIN_Q8 61 /* 0.24 C of target per % of fan short, 1/256 C */
+#define FC_TRACK_GAIN_Q8 46 /* 0.18 C of target per % of fan short, 1/256 C */
+#define FC_TRACK_AVG_DIV 5  /* each reading moves the average 1/5 of the way: ~10 s */
 #define FC_TRACK_QUANT 64   /* targets rounded to 0.25 C */
-#define FC_TRACK_HOLD 128   /* moves under 0.5 C (~2% of fan) aren't written */
+#define FC_TRACK_HOLD 128   /* moves under 0.5 C aren't written (at gain 0.18: 2.8 points of fan short) */
 #define FC_TRACK_STALE_TICKS 4 /* no channel-0 reading for this long: classic */
 
 /* Web panel write token: hex chars, without the terminator. */

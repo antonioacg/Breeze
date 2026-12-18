@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.9.1-track5 (fork, lab work)
+
+- **The console's temperature reading is averaged over about 10 s** before it goes into the target. The console answers a move of its target at once (~2.5 % of fan per °C), but hardly reacts to its own reading's scatter. Following the raw reading turned that scatter into fan kicks, and at a load change it pushed the fan the wrong way first.
+- **The fan follows your curve closely now.** Same mixed load as track4: averaged over 5 s, the fan's distance from the curve went from ±6.2 to ±4.2, and zig-zags of 5+ points went from 33 per 10 min to none (second to second: 120 to 48). The fan moves more than in track4 only because the curve itself moves with this load.
+- **Gain 0.18 °C per point instead of 0.24,** for a 2× safety margin on the console's fast answer. The fan reaches the curve in about 30 s instead of 20.
+- 0.51 writes a second under load (track4: 0.76).
+
 ## 1.9.1-track4 (fork, lab work)
 
 - **Smooth fan works the target out every second again.** track3's 2-second update cut the writes but made the fan jumpier: second to second ±8.0 against ±6.5 now, on the same load. The console answers a move of its target within a second, much harder than a move of its own temperature reading, so how often and how far Breeze moves the target is what you hear.
