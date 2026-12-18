@@ -1,8 +1,13 @@
 # Changelog
 
+## 1.9.1-track2 (fork, lab work)
+
+- The switch is called **Smooth fan** now (Track steering in track1), with toasts to match.
+
 ## 1.9.1-track1 (fork, lab work)
 
 **Track steering** (web panel: Settings, off by default)
+- **Your curve stays in charge:** it still sets how much fan you want. Track only changes how Breeze gets the fan there.
 - **The fan follows the curve smoothly under bursty load.** Breeze sets the console's target from the console's own temperature reading, offset by how far the fan is from the curve. The console's controller then moves the fan toward the curve at a steady pace, about 20 s, whatever the load does.
 - **Why:** the console's controller integrates against its own reading, not the CPU reading Breeze shows. Under bursty load the two differ by up to ~12 °C, so a target placed from the CPU reading looked like a big error and the fan jumped. Measured on a PS5 Slim with an alternating load, 12 min each: the fan's spread went from ±7.9 to ±3.6 on a custom curve, and a flat 40% curve averaged 40.5% instead of 32%.
 - Saved as `steering=track` in `breeze.conf`. Breeze 1.9.1 ignores the line, so going back needs nothing.

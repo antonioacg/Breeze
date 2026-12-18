@@ -362,8 +362,8 @@ kbd{font:500 10.5px var(--mono);padding:1px 5px;border:1px solid var(--line2);bo
       <section class="card">
         <div class="hd"><h2>Settings</h2></div>
         <div class="bd" style="padding-top:2px;padding-bottom:4px">
-          <div class="row"><div class="t"><div>Track steering <span class="eyebrow">lab</span></div><div>Breeze sets the console's target from its own temperature reading, so the fan follows the curve smoothly instead of chasing load swings</div></div>
-            <span class="sw wait"><input type="checkbox" id="track" aria-label="Track steering"><i></i></span></div>
+          <div class="row"><div class="t"><div>Smooth fan <span class="eyebrow">lab</span></div><div>Fan speed changes gently instead of jumping with the load. Your curve still sets how much fan</div></div>
+            <span class="sw wait"><input type="checkbox" id="track" aria-label="Smooth fan"><i></i></span></div>
           <div class="row"><div class="t"><div>Web panel</div><div>Serve this page on port <span class="num" id="port">–</span></div></div>
             <span class="sw wait"><input type="checkbox" id="webEnabled" aria-label="Web panel"><i></i></span></div>
         </div>
@@ -1020,7 +1020,7 @@ $('webEnabled').addEventListener('change',async function(){
 $('track').addEventListener('change',async function(){
   var el=this,on=el.checked;
   if(!st){el.checked=!on;toast('Still connecting to the console',true);return}
-  busy.track++;var ok=await sendConfig(null,st.enabled,st.web_enabled,on?'Track steering on':'Classic steering',on);busy.track--;
+  busy.track++;var ok=await sendConfig(null,st.enabled,st.web_enabled,on?'Smooth fan on':'Smooth fan off',on);busy.track--;
   if(!ok&&!busy.track)el.checked=st.steering==='track';
 });
 document.addEventListener('keydown',function(e){
