@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.9.1-track3 (fork, lab work)
+
+- **Fewer writes to the console.** Smooth fan works the target out again only when a new reading of the console's temperature arrives (every 2 s), and writes it only when it moves by 0.5 °C or more. Replayed on the track1 logs, that is about 0.4 writes a second under load instead of 0.9, and about 0.1 at idle instead of 0.6. Classic writes 0.1–0.2 a second under the same load.
+- **Back to classic when the console's reading stops.** After two missed readings in a row, Breeze steers the classic way until the readings come back. Before, Smooth fan kept steering on the last reading it had.
+- **The log says which steering is in use,** including when Smooth fan is on but has no reading to work with. Breeze also reads the console's fan channels on its first second, so Smooth fan starts with a reading.
+
 ## 1.9.1-track2 (fork, lab work)
 
 - The switch is called **Smooth fan** now (Track steering in track1), with toasts to match.
@@ -9,7 +15,7 @@
 **Track steering** (web panel: Settings, off by default)
 - **Your curve stays in charge:** it still sets how much fan you want. Track only changes how Breeze gets the fan there.
 - **The fan follows the curve smoothly under bursty load.** Breeze sets the console's target from the console's own temperature reading, offset by how far the fan is from the curve. The console's controller then moves the fan toward the curve at a steady pace, about 20 s, whatever the load does.
-- **Why:** the console's controller integrates against its own reading, not the CPU reading Breeze shows. Under bursty load the two differ by up to ~12 °C, so a target placed from the CPU reading looked like a big error and the fan jumped. Measured on a PS5 Slim with an alternating load, 12 min each: the fan's spread went from ±7.9 to ±3.6 on a custom curve, and a flat 40% curve averaged 40.5% instead of 32%.
+- **Why:** the console's controller integrates against its own reading, not the CPU reading Breeze shows. Under bursty load the two differ by up to ~12 °C, so a target placed from the CPU reading looked like a big error and the fan jumped. Measured on a PS5 Slim with an alternating load, 12 min each: averaged over 5 s, the fan's spread went from ±7.9 to ±3.6 on a custom curve, and a flat 40% curve averaged 40.5% instead of 32%. Second to second the fan makes more small moves instead (swings of 5+ points: 134 per 10 min instead of 22), so the panel's history chart, which records every second, looks busier. Heard at the console: quieter, with no wobble.
 - Saved as `steering=track` in `breeze.conf`. Breeze 1.9.1 ignores the line, so going back needs nothing.
 - Lab work: tested with that load and at idle only, not yet in games or across rest mode.
 
