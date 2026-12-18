@@ -155,7 +155,12 @@ void *fc_control_loop(void *arg) {
                                                 : -1;
         app_unlock(st);
         fc_hist_record(temp_raw, s.duty_pct, hist_want);
-        if (++tick % 2 == 0)
+        /* track fast (lab): the servo's temperature every tick, so the target
+         * trails it by one tick instead of two */
+        app_lock(st);
+        int fast_ch = st->lab.mode == 3 && st->lab.fast;
+        app_unlock(st);
+        if (++tick % 2 == 0 || fast_ch)
             read_channels(st);
 
         /* Read the target back: the firmware replaces it when a game starts

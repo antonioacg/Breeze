@@ -8,7 +8,7 @@
 #include "preset.h"
 
 #define FC_PLUGIN_ID "Breeze"
-#define FC_PLUGIN_VERSION "1.9.1-lab3"
+#define FC_PLUGIN_VERSION "1.9.1-lab4"
 #define FC_PLUGIN_NAME "Breeze"
 
 /* Lab modes (test build only; in memory, so a restart drops them).
@@ -21,6 +21,7 @@
 typedef struct lab_state {
     int mode; /* 0 off, 1 manual, 2 relay, 3 track */
     int gain_q8; /* track: 1/256 C of target per % of fan short */
+    int fast;    /* track: read the servo channels every tick, not every other */
     int target_c256;
     int lo_c256, hi_c256;
     int sig_temp;

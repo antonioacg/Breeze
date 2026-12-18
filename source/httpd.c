@@ -305,7 +305,7 @@ static int apply_form(const char *body) {
 
 /* Lab modes (test build): POST /api/lab, form fields
  *   mode=off | manual&target=C | relay&lo=C&hi=C&sig=duty|temp&set=N&hyst=N
- *   | track&gain=C per % (0..2)
+ *   | track&gain=C per % (0..2)[&fast=1: read the servo channels every tick]
  * Targets in C with up to two decimals, 40..90. In memory only. */
 static int lab_c256(const char *v) {
     char *end;
@@ -334,6 +334,8 @@ static int apply_lab(const char *body) {
                        : !strcmp(val, "relay") ? 2
                        : !strcmp(val, "track") ? 3
                                                : 0;
+        else if (!strcmp(key, "fast"))
+            lab.fast = atoi(val) != 0;
         else if (!strcmp(key, "gain")) {
             char *end;
             double g = strtod(val, &end);
@@ -371,8 +373,8 @@ static int apply_lab(const char *body) {
                (lab.lo_c256 % 256) * 100 / 256, lab.hi_c256 / 256,
                (lab.hi_c256 % 256) * 100 / 256);
     else if (lab.mode == 3)
-        fc_log("lab: track, gain %d.%03dC per %%", lab.gain_q8 / 256,
-               (lab.gain_q8 % 256) * 1000 / 256);
+        fc_log("lab: track, gain %d.%03dC per %%%s", lab.gain_q8 / 256,
+               (lab.gain_q8 % 256) * 1000 / 256, lab.fast ? ", channels every tick" : "");
     else
         fc_log("lab: off");
     return 0;
