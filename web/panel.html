@@ -362,6 +362,8 @@ kbd{font:500 10.5px var(--mono);padding:1px 5px;border:1px solid var(--line2);bo
       <section class="card">
         <div class="hd"><h2>Settings</h2></div>
         <div class="bd" style="padding-top:2px;padding-bottom:4px">
+          <div class="row"><div class="t"><div>Track steering <span class="eyebrow">lab</span></div><div>Breeze sets the console's target from its own temperature reading, so the fan follows the curve smoothly instead of chasing load swings</div></div>
+            <span class="sw wait"><input type="checkbox" id="track" aria-label="Track steering"><i></i></span></div>
           <div class="row"><div class="t"><div>Web panel</div><div>Serve this page on port <span class="num" id="port">–</span></div></div>
             <span class="sw wait"><input type="checkbox" id="webEnabled" aria-label="Web panel"><i></i></span></div>
         </div>
@@ -402,7 +404,7 @@ var TK='@@FC_TOKEN@@';
 if(TK.charAt(0)==='@')(function(){
   var pts=[[50,13],[55,15],[60,17],[65,20],[70,24],[75,28],[79,32],[82,38],[85,49]];
   var presets=[{name:'Breeze',points:[[50,13],[55,23],[60,23],[70,26],[75,32],[78,37],[80,40]]},{name:'2nd',points:pts}];
-  var st={ver:'1.2',enabled:1,web_enabled:1,web_port:2878,cpu:35,soc:34,duty:13,desired:13,target:77,floor:0,min:13,preset:'2nd',points:pts};
+  var st={ver:'1.2',enabled:1,web_enabled:1,web_port:2878,cpu:35,soc:34,duty:13,desired:13,target:77,floor:0,min:13,preset:'2nd',steering:'classic',points:pts};
   function newName(){for(var k=1;;k++){var n=k>1?'My curve '+k:'My curve';if(find(n)<0)return n}}
   function want(t){return evalCurve(st.points,t)}
   function form(b){var o={};String(b||'').split('&').forEach(function(kv){var i=kv.indexOf('=');if(i>0)o[decodeURIComponent(kv.slice(0,i))]=decodeURIComponent(kv.slice(i+1).replace(/\+/g,' '))});return o}
@@ -431,7 +433,7 @@ if(TK.charAt(0)==='@')(function(){
           if(+f.use){st.points=p;st.preset=f.name}}}
       return reply(presets);
     }
-    if(post&&u.indexOf('api/config')>=0){if(f.enabled!==undefined)st.enabled=+f.enabled;if(f.web_enabled!==undefined)st.web_enabled=+f.web_enabled;var p=points(f);
+    if(post&&u.indexOf('api/config')>=0){if(f.enabled!==undefined)st.enabled=+f.enabled;if(f.web_enabled!==undefined)st.web_enabled=+f.web_enabled;if(f.steering!==undefined)st.steering=f.steering;var p=points(f);
       if(p.length){st.points=p;var t=f.preset===undefined?-1:f.preset&&f.preset!=='Breeze'?find(f.preset):-1;
         if(t>=0){presets[t].points=p;st.preset=f.preset}else if(f.preset===undefined)st.preset='';
         else if(presets.length<10){st.preset=newName();presets.push({name:st.preset,points:p})}else st.preset=''}}
@@ -828,7 +830,7 @@ function post(path,body){return limited(path,{method:'POST',headers:{'Content-Ty
 function fail(e,what){toast(e===403?'Session expired, reload the page':what,true)}
 /* requests out per switch: a poll leaves a switch alone only while its own
  * request is out (the time limit bounds that) */
-var busy={enabled:0,webEnabled:0};
+var busy={enabled:0,webEnabled:0,track:0};
 function applyState(s){
   var wasOn=st?!!st.enabled:null,wasPreset=st?st.preset:null;
   st=s;
@@ -851,6 +853,7 @@ function applyState(s){
   $('vTgt').textContent=s.target<0?'–':(+s.target).toFixed(1);$('port').textContent=s.web_port;
   if(!busy.enabled)$('enabled').checked=!!s.enabled;
   if(!busy.webEnabled)$('webEnabled').checked=!!s.web_enabled;
+  if(!busy.track)$('track').checked=s.steering==='track';
   document.querySelectorAll('.wait').forEach(function(e){e.classList.remove('wait')});
   var sp=copy(s.points),clean=!dirty();
   /* a point held but not moved is no edit: the new curve replaces the
@@ -897,9 +900,10 @@ function setRange(sec){
  * snapshot: edits made while the request is out stay in the editor. It is
  * an edit of the active preset, which the console saves it into. okMsg can
  * be a function of the new state. */
-async function sendConfig(pts,en,web,okMsg){
+async function sendConfig(pts,en,web,okMsg,trk){
   var sent=pts?copy(pts):null;
-  var body='enabled='+(en?1:0)+'&web_enabled='+(web?1:0)+(sent?pointQuery(sent)+'&preset='+encodeURIComponent((st&&st.preset)||''):'');
+  if(trk===undefined)trk=!!(st&&st.steering==='track');
+  var body='enabled='+(en?1:0)+'&web_enabled='+(web?1:0)+'&steering='+(trk?'track':'classic')+(sent?pointQuery(sent)+'&preset='+encodeURIComponent((st&&st.preset)||''):'');
   try{var r=await post('api/config',body);if(r.status===500)throw 500;if(!r.ok)throw r.status;var s=JSON.parse(r.body);
     shown=asked;applyState(s);if(sent&&same(draft,sent)){draft=copy(server);renderAll()}toast(typeof okMsg==='function'?okMsg(s):okMsg);return true}
   catch(e){fail(e,e===500?'Applied, but it could not be saved on the console':'Could not reach the console');await refresh(true);return e===500}
@@ -1012,6 +1016,12 @@ $('webEnabled').addEventListener('change',async function(){
   if(!on&&!confirm('Turn off the web panel? This page goes offline until you set web_enabled=1 in /data/breeze/breeze.conf over FTP.')){el.checked=true;return}
   busy.webEnabled++;var ok=await sendConfig(null,st.enabled,on,on?'Web panel on':'Web panel off');busy.webEnabled--;
   if(!ok&&!busy.webEnabled)el.checked=!!st.web_enabled;
+});
+$('track').addEventListener('change',async function(){
+  var el=this,on=el.checked;
+  if(!st){el.checked=!on;toast('Still connecting to the console',true);return}
+  busy.track++;var ok=await sendConfig(null,st.enabled,st.web_enabled,on?'Track steering on':'Classic steering',on);busy.track--;
+  if(!ok&&!busy.track)el.checked=st.steering==='track';
 });
 document.addEventListener('keydown',function(e){
   var a=document.activeElement,typing=a&&a.tagName==='INPUT'&&a.type!=='checkbox',mod=e.ctrlKey||e.metaKey,key=keyOf(e),k=key.toLowerCase();

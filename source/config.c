@@ -58,6 +58,7 @@ int fc_config_save(const curve_config *c) {
     fprintf(f, "# token= guards web panel writes; delete the line to rotate it.\n");
     fprintf(f, "controller=duty\n");
     fprintf(f, "enabled=%d\n", c->enabled);
+    fprintf(f, "steering=%s\n", c->steering == FC_STEER_TRACK ? "track" : "classic");
     fprintf(f, "web_enabled=%d\n", c->web_enabled);
     fprintf(f, "web_port=%d\n", c->web_port);
     fprintf(f, "preset=%s\n", c->preset);
@@ -96,6 +97,8 @@ int fc_config_load(curve_config *c) {
             c->enabled = atoi(p + 8);
         } else if (!strncmp(p, "web_enabled=", 12)) {
             c->web_enabled = atoi(p + 12);
+        } else if (!strncmp(p, "steering=", 9)) {
+            c->steering = !strncmp(p + 9, "track", 5) ? FC_STEER_TRACK : FC_STEER_CLASSIC;
         } else if (!strncmp(p, "web_port=", 9)) {
             c->web_port = atoi(p + 9);
         } else if (!strncmp(p, "preset=", 7)) {

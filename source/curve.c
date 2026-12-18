@@ -61,6 +61,8 @@ void fc_sanitize_points(int *count, curve_point *points) {
 }
 
 void fc_sanitize(curve_config *c) {
+    if (c->steering != FC_STEER_TRACK)
+        c->steering = FC_STEER_CLASSIC;
     c->enabled = c->enabled ? 1 : 0;
     c->web_enabled = c->web_enabled ? 1 : 0;
     if (c->web_port < 1024 || c->web_port > 65535)

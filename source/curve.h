@@ -54,6 +54,17 @@
 /* Raw temp this far over the EMA counts as a fast rise (rise gate). */
 #define FC_RISE_C 3
 
+/* Steering: how the target is moved toward the curve. Classic steps it on
+ * the duty error. Track sets it from the ICC's own channel-0 temperature:
+ * the ICC integrates (its temp - target) at ~0.21 % of fan per s per C
+ * (measured), so target = temp - gain * (desired - duty) moves the fan
+ * toward the curve at 0.21 * gain * error per second, a first-order follow
+ * of ~20 s at 0.24 C per %, whatever the load does. */
+#define FC_STEER_CLASSIC 0
+#define FC_STEER_TRACK 1
+#define FC_TRACK_GAIN_Q8 61 /* 0.24 C of target per % of fan short, 1/256 C */
+#define FC_TRACK_QUANT 64   /* targets rounded to 0.25 C: fewer ICC writes */
+
 /* Web panel write token: hex chars, without the terminator. */
 #define FC_TOKEN_LEN 32
 
@@ -66,6 +77,7 @@ typedef struct curve_point {
 
 typedef struct curve_config {
     int enabled;     /* custom curve active */
+    int steering;    /* FC_STEER_CLASSIC or FC_STEER_TRACK */
     int web_enabled; /* embedded web panel */
     int web_port;
     int points_count;

@@ -145,11 +145,11 @@ static void handle_state(int fd) {
     catf(buf, sizeof buf, &off,
          "{\"ver\":\"%s\",\"enabled\":%d,\"web_enabled\":%d,\"web_port\":%d,"
          "\"cpu\":%d,\"soc\":%d,\"duty\":%d,\"desired\":%d,\"target\":%s,"
-         "\"stock\":%s,\"floor\":%d,\"min\":%d,\"preset\":\"%s\",\"ch\":[",
+         "\"stock\":%s,\"floor\":%d,\"min\":%d,\"preset\":\"%s\",\"steering\":\"%s\",\"ch\":[",
          FC_PLUGIN_VERSION, cfg.enabled ? 1 : 0, cfg.web_enabled ? 1 : 0,
          cfg.web_port, s.cpu_c, s.soc_c, s.duty_pct, desired,
          c256_str(setp, a, sizeof a), c256_str(fan_stock_c256(), b, sizeof b),
-         floor_state, cmin, cfg.preset);
+         floor_state, cmin, cfg.preset, cfg.steering == FC_STEER_TRACK ? "track" : "classic");
     /* per servo channel: [target C, temperature C, duty %] */
     for (int i = 0; i < FAN_CHANNELS; i++) {
         char t[16], u[16];
@@ -261,6 +261,8 @@ static int apply_form(const char *body) {
             cfg.web_enabled = atoi(val) ? 1 : 0;
         } else if (!strcmp(key, "web_port")) {
             cfg.web_port = atoi(val);
+        } else if (!strcmp(key, "steering")) {
+            cfg.steering = !strcmp(val, "track") ? FC_STEER_TRACK : FC_STEER_CLASSIC;
         } else if (!strcmp(key, "preset")) {
             fc_preset_name_clean(target, val, sizeof target);
             has_target = 1;

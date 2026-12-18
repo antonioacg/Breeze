@@ -125,6 +125,7 @@ void *fc_control_loop(void *arg) {
     int dip_hold = 0;
     int tick = 0;
     int retry_logged = 0;
+    int logged_steering = -1;
 
     /* What the ICC holds before Breeze writes anything: the firmware's
      * stock target, unless another tool (or a killed Breeze) left one. */
@@ -156,6 +157,15 @@ void *fc_control_loop(void *arg) {
         fc_hist_record(temp_raw, s.duty_pct, hist_want);
         if (++tick % 2 == 0)
             read_channels(st);
+        int steering, ch0_temp;
+        app_lock(st);
+        steering = st->cfg.steering;
+        ch0_temp = st->ch[0].temp_c256;
+        app_unlock(st);
+        if (enabled && steering != logged_steering) {
+            fc_log("ctl: steering %s", steering == FC_STEER_TRACK ? "track" : "classic");
+            logged_steering = steering;
+        }
 
         /* Read the target back: the firmware replaces it when a game starts
          * or closes, and then the stock value is in it. The other target in
@@ -293,6 +303,23 @@ void *fc_control_loop(void *arg) {
         } else if (s.duty_pct < 0) {
             /* no duty feedback: park at stock instead of guessing */
             new_target = target < 0 ? fan_stock_c256() : target;
+        } else if (steering == FC_STEER_TRACK && ch0_temp >= 0) {
+            /* Track (see curve.h): the target sits on the ICC's own reading,
+             * offset by the fan's shortfall, so the ICC's integral moves the
+             * fan toward the curve at a set rate. Its reading, not the CPU
+             * reading: under bursty load the two differ by up to ~12 C, and
+             * a target placed from the CPU reading makes the ICC see that
+             * gap as error (the fan collapses or surges). The classic step
+             * state starts fresh if steering goes back. */
+            new_target = ch0_temp - FC_TRACK_GAIN_Q8 * (desired - s.duty_pct);
+            new_target = (new_target + FC_TRACK_QUANT / 2) / FC_TRACK_QUANT * FC_TRACK_QUANT;
+            int tmax = fan_stock_c256() > C256(FC_TARGET_MAX_C) ? fan_stock_c256()
+                                                                 : C256(FC_TARGET_MAX_C);
+            if (new_target > tmax)
+                new_target = tmax;
+            if (new_target < C256(FC_TARGET_MIN_C))
+                new_target = C256(FC_TARGET_MIN_C);
+            cooldown = 0;
         } else {
             if (target < 0)
                 target = fan_stock_c256();
@@ -399,7 +426,7 @@ void *fc_control_loop(void *arg) {
             if (!still_on) {
                 target = -1;
             } else if (rc == 0) {
-                if (changed)
+                if (changed && steering != FC_STEER_TRACK) /* track moves it every few s */
                     fc_log("ctl: target %d.%02dC (fan %d%% -> want %d%%, temp %dC)",
                            target / 256, (target % 256) * 100 / 256, duty_f,
                            desired, temp_raw);
