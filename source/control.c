@@ -327,6 +327,22 @@ void *fc_control_loop(void *arg) {
                        lab.sig_temp ? "temp" : "duty", v);
             }
             new_target = out ? lab.lo_c256 : lab.hi_c256;
+        } else if (lab.mode == 3 && s.duty_pct >= 0) {
+            /* Sony's channel 0 integrates (its temp - target): holding the
+             * target at its temp holds the fan, and an offset of gain *
+             * error moves the fan at Ki * gain * error per second. */
+            int ts;
+            app_lock(st);
+            ts = st->ch[0].temp_c256;
+            app_unlock(st);
+            if (ts >= 0) {
+                new_target = ts - lab.gain_q8 * (desired - s.duty_pct);
+                if (new_target < C256(FC_LAB_TARGET_MIN_C))
+                    new_target = C256(FC_LAB_TARGET_MIN_C);
+                if (new_target > C256(FC_LAB_TARGET_MAX_C))
+                    new_target = C256(FC_LAB_TARGET_MAX_C);
+            } else
+                new_target = target < 0 ? fan_stock_c256() : target;
         } else if (s.duty_pct < 0) {
             /* no duty feedback: park at stock instead of guessing */
             new_target = target < 0 ? fan_stock_c256() : target;
@@ -436,7 +452,7 @@ void *fc_control_loop(void *arg) {
             if (!still_on) {
                 target = -1;
             } else if (rc == 0) {
-                if (changed)
+                if (changed && lab.mode != 3) /* track moves it every tick */
                     fc_log("ctl: target %d.%02dC (fan %d%% -> want %d%%, temp %dC)",
                            target / 256, (target % 256) * 100 / 256, duty_f,
                            desired, temp_raw);

@@ -305,6 +305,7 @@ static int apply_form(const char *body) {
 
 /* Lab modes (test build): POST /api/lab, form fields
  *   mode=off | manual&target=C | relay&lo=C&hi=C&sig=duty|temp&set=N&hyst=N
+ *   | track&gain=C per % (0..2)
  * Targets in C with up to two decimals, 40..90. In memory only. */
 static int lab_c256(const char *v) {
     char *end;
@@ -329,7 +330,15 @@ static int apply_lab(const char *body) {
         url_decode(key);
         url_decode(val);
         if (!strcmp(key, "mode"))
-            lab.mode = !strcmp(val, "manual") ? 1 : !strcmp(val, "relay") ? 2 : 0;
+            lab.mode = !strcmp(val, "manual")  ? 1
+                       : !strcmp(val, "relay") ? 2
+                       : !strcmp(val, "track") ? 3
+                                               : 0;
+        else if (!strcmp(key, "gain")) {
+            char *end;
+            double g = strtod(val, &end);
+            lab.gain_q8 = end == val || g <= 0 || g > 2 ? -1 : (int)(g * 256 + 0.5);
+        }
         else if (!strcmp(key, "target"))
             lab.target_c256 = lab_c256(val);
         else if (!strcmp(key, "lo"))
@@ -345,6 +354,8 @@ static int apply_lab(const char *body) {
     }
     if (lab.mode == 1 && lab.target_c256 < 0)
         return -1;
+    if (lab.mode == 3 && lab.gain_q8 <= 0)
+        return -1;
     if (lab.mode == 2 && (lab.lo_c256 < 0 || lab.hi_c256 <= lab.lo_c256 || lab.set < 0 ||
                           lab.hyst < 0))
         return -1;
@@ -359,6 +370,9 @@ static int apply_lab(const char *body) {
                lab.sig_temp ? "temp" : "duty", lab.set, lab.hyst, lab.lo_c256 / 256,
                (lab.lo_c256 % 256) * 100 / 256, lab.hi_c256 / 256,
                (lab.hi_c256 % 256) * 100 / 256);
+    else if (lab.mode == 3)
+        fc_log("lab: track, gain %d.%03dC per %%", lab.gain_q8 / 256,
+               (lab.gain_q8 % 256) * 1000 / 256);
     else
         fc_log("lab: off");
     return 0;

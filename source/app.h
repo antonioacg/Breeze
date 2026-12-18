@@ -8,16 +8,19 @@
 #include "preset.h"
 
 #define FC_PLUGIN_ID "Breeze"
-#define FC_PLUGIN_VERSION "1.9.1-lab2"
+#define FC_PLUGIN_VERSION "1.9.1-lab3"
 #define FC_PLUGIN_NAME "Breeze"
 
 /* Lab modes (test build only; in memory, so a restart drops them).
  * manual: hold one ICC target. relay: switch the target between lo (more
  * fan) and hi (less fan) on a signal crossing set +/- hyst (Astrom-Hagglund
  * relay test). sig_temp 0: the signal is the median duty %, 1: the raw CPU
- * temperature C. */
+ * temperature C. track: the target follows the servo's own filtered
+ * temperature, minus gain * (desired - duty), so the servo's integral action
+ * moves the fan toward the curve at a set rate whatever the load does. */
 typedef struct lab_state {
-    int mode; /* 0 off, 1 manual, 2 relay */
+    int mode; /* 0 off, 1 manual, 2 relay, 3 track */
+    int gain_q8; /* track: 1/256 C of target per % of fan short */
     int target_c256;
     int lo_c256, hi_c256;
     int sig_temp;
