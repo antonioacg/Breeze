@@ -160,13 +160,11 @@ void *fc_control_loop(void *arg) {
         app_unlock(st);
         fc_hist_record(temp_raw, s.duty_pct, hist_want);
         /* Odd ticks, so the first tick already has a reading. */
-        int fresh = 0;
         if (++tick % 2 == 1) {
             int t = read_channels(st);
             if (t >= 0) {
                 ch0 = t;
                 ch0_tick = tick;
-                fresh = 1;
             }
         }
         int steering;
@@ -330,23 +328,24 @@ void *fc_control_loop(void *arg) {
              * a target placed from the CPU reading makes the ICC see that
              * gap as error (the fan collapses or surges). The classic step
              * state starts fresh if steering goes back. */
-            /* Worked out on a fresh reading only (every other tick) and
-             * rewritten only when it moves FC_TRACK_HOLD: the reading
-             * scatters ~4.5 C under bursty load, and every write is an ICC
-             * round trip plus a breeze.lock update. */
-            new_target = target;
-            if (fresh || target < 0) {
-                int t = ch0 - FC_TRACK_GAIN_Q8 * (desired - s.duty_pct);
-                t = (t + FC_TRACK_QUANT / 2) / FC_TRACK_QUANT * FC_TRACK_QUANT;
-                int tmax = fan_stock_c256() > C256(FC_TARGET_MAX_C) ? fan_stock_c256()
-                                                                     : C256(FC_TARGET_MAX_C);
-                if (t > tmax)
-                    t = tmax;
-                if (t < C256(FC_TARGET_MIN_C))
-                    t = C256(FC_TARGET_MIN_C);
-                if (target < 0 || abs(t - target) >= FC_TRACK_HOLD)
-                    new_target = t;
-            }
+            /* Every tick, on the raw duty, on purpose. The ICC answers a
+             * target move within a second, ~2 % of fan per C (isolated
+             * steps), far harder than a move of its own reading, so a fan
+             * spike that raises the target is partly undone the next second.
+             * Worked out only on a fresh reading (every 2 s), the fan's 1 s
+             * spread under bursty load was +-8.0, against +-6.5 this way.
+             * Moves under FC_TRACK_HOLD (about a point of fan through that
+             * answer) are left out: every write is an ICC round trip plus a
+             * breeze.lock update (0.93 -> 0.76 writes/s under load). */
+            int t = ch0 - FC_TRACK_GAIN_Q8 * (desired - s.duty_pct);
+            t = (t + FC_TRACK_QUANT / 2) / FC_TRACK_QUANT * FC_TRACK_QUANT;
+            int tmax = fan_stock_c256() > C256(FC_TARGET_MAX_C) ? fan_stock_c256()
+                                                                 : C256(FC_TARGET_MAX_C);
+            if (t > tmax)
+                t = tmax;
+            if (t < C256(FC_TARGET_MIN_C))
+                t = C256(FC_TARGET_MIN_C);
+            new_target = target >= 0 && abs(t - target) < FC_TRACK_HOLD ? target : t;
             tracked = 1;
             cooldown = 0;
         } else {

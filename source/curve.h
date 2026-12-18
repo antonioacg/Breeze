@@ -64,7 +64,7 @@
 #define FC_STEER_TRACK 1
 #define FC_TRACK_GAIN_Q8 61 /* 0.24 C of target per % of fan short, 1/256 C */
 #define FC_TRACK_QUANT 64   /* targets rounded to 0.25 C */
-#define FC_TRACK_HOLD 128   /* rewritten only when it moves 0.5 C: fewer ICC writes */
+#define FC_TRACK_HOLD 128   /* moves under 0.5 C (~2% of fan) aren't written */
 #define FC_TRACK_STALE_TICKS 4 /* no channel-0 reading for this long: classic */
 
 /* Web panel write token: hex chars, without the terminator. */

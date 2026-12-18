@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.9.1-track4 (fork, lab work)
+
+- **Smooth fan works the target out every second again.** track3's 2-second update cut the writes but made the fan jumpier: second to second ±8.0 against ±6.5 now, on the same load. The console answers a move of its target within a second, much harder than a move of its own temperature reading, so how often and how far Breeze moves the target is what you hear.
+- **Target moves under 0.5 °C are skipped:** 0.76 writes a second under load instead of 0.93.
+- track3's safety fixes stay: back to classic when the console's reading stops, and the log says which steering is in use.
+
 ## 1.9.1-track3 (fork, lab work)
 
 - **Fewer writes to the console.** Smooth fan works the target out again only when a new reading of the console's temperature arrives (every 2 s), and writes it only when it moves by 0.5 °C or more. Replayed on the track1 logs, that is about 0.4 writes a second under load instead of 0.9, and about 0.1 at idle instead of 0.6. Classic writes 0.1–0.2 a second under the same load.
