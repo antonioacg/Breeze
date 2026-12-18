@@ -49,6 +49,9 @@
 /* Raw temp this far under the EMA counts as a dip (loading screens drop the
  * CPU ~10-15 C for a second or two). After it ends, steps that lower the
  * target wait this many ticks for the ICC duty to recover on its own. */
+#define FC_LAB_ABORT_C 82 /* lab modes end when 5 of the last 10 ticks are at or above this */
+#define FC_LAB_TARGET_MIN_C 40
+#define FC_LAB_TARGET_MAX_C 90
 #define FC_DIP_C 5
 #define FC_DIP_HOLD_TICKS 10
 /* Raw temp this far over the EMA counts as a fast rise (rise gate). */

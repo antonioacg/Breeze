@@ -125,6 +125,7 @@ void *fc_control_loop(void *arg) {
     int dip_hold = 0;
     int tick = 0;
     int retry_logged = 0;
+    int lab_hot = 0;
 
     /* What the ICC holds before Breeze writes anything: the firmware's
      * stock target, unless another tool (or a killed Breeze) left one. */
@@ -285,11 +286,47 @@ void *fc_control_loop(void *arg) {
         int trend = (prev_duty >= 0) ? duty_f - prev_duty : 0;
         prev_duty = duty_f;
 
+        /* Lab modes (test build). They end on their own if the CPU stays
+         * hot; the safety override below still comes first. */
+        lab_state lab;
+        app_lock(st);
+        lab = st->lab;
+        app_unlock(st);
+        /* "Hot" in 5 of the last 10 ticks, not 5 in a row: a spiky CPU
+         * reading dips below the limit often enough to beat a run count. */
+        lab_hot = lab.mode ? ((lab_hot << 1) | (temp_raw >= FC_LAB_ABORT_C)) & 0x3ff : 0;
+        if (__builtin_popcount(lab_hot) >= 5) {
+            app_lock(st);
+            st->lab.mode = 0;
+            app_unlock(st);
+            lab.mode = 0;
+            lab_hot = 0;
+            fc_log("lab: %dC, hot in 5 of 10 s, lab mode off", temp_raw);
+        }
+
         /* Targets are in 1/256 C (the ICC takes 8.8 fixed point: byte 4 is
          * the fraction), so steps can be a fraction of a degree. */
         int new_target;
         if (temp_raw >= FC_SAFETY_TEMP_C) {
             new_target = C256(FC_SAFETY_TARGET_C);
+        } else if (lab.mode == 1) {
+            new_target = lab.target_c256;
+        } else if (lab.mode == 2 && (lab.sig_temp || s.duty_pct >= 0)) {
+            int v = lab.sig_temp ? temp_raw : duty_f;
+            int out = lab.out;
+            if (lab.sig_temp ? v > lab.set + lab.hyst : v < lab.set - lab.hyst)
+                out = 1; /* hot, or fan short: more fan */
+            else if (lab.sig_temp ? v < lab.set - lab.hyst : v > lab.set + lab.hyst)
+                out = 0;
+            if (out != lab.out) {
+                app_lock(st);
+                if (st->lab.mode == 2)
+                    st->lab.out = out;
+                app_unlock(st);
+                fc_log("lab: relay %s (%s %d)", out ? "lo" : "hi",
+                       lab.sig_temp ? "temp" : "duty", v);
+            }
+            new_target = out ? lab.lo_c256 : lab.hi_c256;
         } else if (s.duty_pct < 0) {
             /* no duty feedback: park at stock instead of guessing */
             new_target = target < 0 ? fan_stock_c256() : target;

@@ -122,6 +122,7 @@ static void handle_state(int fd) {
     int floor_state = 0;
     int cmin;
     fan_channel ch[FAN_CHANNELS];
+    lab_state lab;
     char buf[1536], a[16], b[16];
     size_t off = 0;
 
@@ -131,6 +132,7 @@ static void handle_state(int fd) {
     setp = g_state->current_setpoint; /* 1/256 C */
     cmin = g_state->console_min;
     memcpy(ch, g_state->ch, sizeof ch);
+    lab = g_state->lab;
     app_unlock(g_state);
 
     if (cfg.enabled) {
@@ -145,11 +147,12 @@ static void handle_state(int fd) {
     catf(buf, sizeof buf, &off,
          "{\"ver\":\"%s\",\"enabled\":%d,\"web_enabled\":%d,\"web_port\":%d,"
          "\"cpu\":%d,\"soc\":%d,\"duty\":%d,\"desired\":%d,\"target\":%s,"
-         "\"stock\":%s,\"floor\":%d,\"min\":%d,\"preset\":\"%s\",\"ch\":[",
+         "\"stock\":%s,\"floor\":%d,\"min\":%d,\"preset\":\"%s\","
+         "\"lab\":[%d,%d],\"ch\":[",
          FC_PLUGIN_VERSION, cfg.enabled ? 1 : 0, cfg.web_enabled ? 1 : 0,
          cfg.web_port, s.cpu_c, s.soc_c, s.duty_pct, desired,
          c256_str(setp, a, sizeof a), c256_str(fan_stock_c256(), b, sizeof b),
-         floor_state, cmin, cfg.preset);
+         floor_state, cmin, cfg.preset, lab.mode, lab.out);
     /* per servo channel: [target C, temperature C, duty %] */
     for (int i = 0; i < FAN_CHANNELS; i++) {
         char t[16], u[16];
@@ -298,6 +301,67 @@ static int apply_form(const char *body) {
 
     int rc = presets_changed ? fc_presets_save(&ps) : 0;
     return fc_config_save(&cfg) != 0 ? -1 : rc;
+}
+
+/* Lab modes (test build): POST /api/lab, form fields
+ *   mode=off | manual&target=C | relay&lo=C&hi=C&sig=duty|temp&set=N&hyst=N
+ * Targets in C with up to two decimals, 40..90. In memory only. */
+static int lab_c256(const char *v) {
+    char *end;
+    double c = strtod(v, &end);
+    if (end == v || c < FC_LAB_TARGET_MIN_C || c > FC_LAB_TARGET_MAX_C)
+        return -1;
+    return (int)(c * 256 + 0.5);
+}
+
+static int apply_lab(const char *body) {
+    lab_state lab;
+    memset(&lab, 0, sizeof lab);
+    lab.target_c256 = lab.lo_c256 = lab.hi_c256 = lab.set = lab.hyst = -1;
+    char tmp[HTTP_BODY_MAX + 1];
+    snprintf(tmp, sizeof tmp, "%s", body);
+    for (char *tok = strtok(tmp, "&"); tok; tok = strtok(NULL, "&")) {
+        char *eq = strchr(tok, '=');
+        if (!eq)
+            continue;
+        *eq = 0;
+        char *key = tok, *val = eq + 1;
+        url_decode(key);
+        url_decode(val);
+        if (!strcmp(key, "mode"))
+            lab.mode = !strcmp(val, "manual") ? 1 : !strcmp(val, "relay") ? 2 : 0;
+        else if (!strcmp(key, "target"))
+            lab.target_c256 = lab_c256(val);
+        else if (!strcmp(key, "lo"))
+            lab.lo_c256 = lab_c256(val);
+        else if (!strcmp(key, "hi"))
+            lab.hi_c256 = lab_c256(val);
+        else if (!strcmp(key, "sig"))
+            lab.sig_temp = !strcmp(val, "temp");
+        else if (!strcmp(key, "set"))
+            lab.set = atoi(val);
+        else if (!strcmp(key, "hyst"))
+            lab.hyst = atoi(val);
+    }
+    if (lab.mode == 1 && lab.target_c256 < 0)
+        return -1;
+    if (lab.mode == 2 && (lab.lo_c256 < 0 || lab.hi_c256 <= lab.lo_c256 || lab.set < 0 ||
+                          lab.hyst < 0))
+        return -1;
+    app_lock(g_state);
+    g_state->lab = lab;
+    app_unlock(g_state);
+    if (lab.mode == 1)
+        fc_log("lab: manual target %d.%02dC", lab.target_c256 / 256,
+               (lab.target_c256 % 256) * 100 / 256);
+    else if (lab.mode == 2)
+        fc_log("lab: relay %s set %d hyst %d, lo %d.%02dC hi %d.%02dC",
+               lab.sig_temp ? "temp" : "duty", lab.set, lab.hyst, lab.lo_c256 / 256,
+               (lab.lo_c256 % 256) * 100 / 256, lab.hi_c256 / 256,
+               (lab.hi_c256 % 256) * 100 / 256);
+    else
+        fc_log("lab: off");
+    return 0;
 }
 
 /* The active preset (cfg.preset), after a preset was used, renamed or
@@ -742,6 +806,12 @@ static void handle_conn(int fd) {
             if (do_restore() != 0)
                 send_save_failed(fd);
             else
+                handle_state(fd);
+        } else if (!strcmp(path, "/api/lab")) {
+            if (apply_lab(body) != 0) {
+                const char bad[] = "bad lab form\n";
+                send_resp(fd, "400 Bad Request", "text/plain", bad, sizeof bad - 1);
+            } else
                 handle_state(fd);
         } else if (!strcmp(path, "/api/presets")) {
             handle_presets_post(body, fd);

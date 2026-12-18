@@ -8,8 +8,22 @@
 #include "preset.h"
 
 #define FC_PLUGIN_ID "Breeze"
-#define FC_PLUGIN_VERSION "1.9.1"
+#define FC_PLUGIN_VERSION "1.9.1-lab2"
 #define FC_PLUGIN_NAME "Breeze"
+
+/* Lab modes (test build only; in memory, so a restart drops them).
+ * manual: hold one ICC target. relay: switch the target between lo (more
+ * fan) and hi (less fan) on a signal crossing set +/- hyst (Astrom-Hagglund
+ * relay test). sig_temp 0: the signal is the median duty %, 1: the raw CPU
+ * temperature C. */
+typedef struct lab_state {
+    int mode; /* 0 off, 1 manual, 2 relay */
+    int target_c256;
+    int lo_c256, hi_c256;
+    int sig_temp;
+    int set, hyst;
+    int out; /* relay output: 1 = lo target (more fan), 0 = hi */
+} lab_state;
 
 typedef struct app_state {
     pthread_mutex_t lock;
@@ -22,6 +36,7 @@ typedef struct app_state {
     int console_min;      /* console's own minimum fan %, measured; -1 unknown */
     fan_channel ch[FAN_CHANNELS]; /* servo channels, read every 2 s */
     int last_c256;        /* Breeze's last fan write still in place, -1 none */
+    lab_state lab;
 } app_state;
 
 void app_state_init(app_state *st);
